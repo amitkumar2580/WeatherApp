@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Weather App</title>
+  <style>
+    :root{
+      --bg: linear-gradient(135deg,#89f7fe 0%, #66a6ff 100%);
+      --card: rgba(255,255,255,0.9);
+      --glass: rgba(255,255,255,0.12);
+      --accent: #1e3a8a;
+      --muted: #374151;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{
+      background:var(--bg);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+    .app{
+      width:100%;
+      max-width:720px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius:16px;
+      padding:20px;
+      box-shadow:0 10px 30px rgba(15,23,42,0.18);
+      backdrop-filter: blur(6px);
+      color:#0f172a;
+    }
+    header{display:flex;align-items:center;gap:16px}
+    header h1{margin:0;font-size:20px}
+    .controls{display:flex;gap:8px;margin-top:14px}
+    input[type="text"]{
+      flex:1;padding:12px 14px;border-radius:10px;border:1px solid rgba(15,23,42,0.08);font-size:15px
+    }
+    button{background:var(--accent);color:white;border:0;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer}
+    button:active{transform:translateY(1px)}
+    .meta{margin-top:14px;color:var(--muted);font-size:13px}
+    .result{display:grid;grid-template-columns:1fr 160px;gap:16px;margin-top:18px;align-items:center}
+    .card{background:var(--card);padding:16px;border-radius:12px}
+    .big-temp{font-size:48px;font-weight:700;margin:0}
+    .small{color:var(--muted);font-size:14px;margin:4px 0}
+    .condition{display:flex;align-items:center;gap:12px}
+    .condition img{width:64px;height:64px}
+    .details{display:flex;flex-direction:column;gap:6px}
+    .row{display:flex;gap:8px;align-items:center}
+    .chip{background:var(--glass);padding:8px 10px;border-radius:999px;font-size:13px}
+    .error{color:#b91c1c;background:rgba(185,28,28,0.06);padding:10px;border-radius:8px;margin-top:12px}
+    .footer{margin-top:14px;font-size:13px;color:var(--muted);text-align:right}
+    @media (max-width:600px){
+      .result{grid-template-columns:1fr}
+      .condition img{width:56px;height:56px}
+    }
+  </style>
+</head>
+<body>
+  <main class="app" role="main">
+    <header>
+      <!-- <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M6 14a6 6 0 1 0 12 0c0-3.314-2.686-6-6-6S6 10.686 6 14z" fill="#1e3a8a"/></svg> -->
+      <div>
+        <h1>Weather location</h1>
+        <div class="meta">Type a city, town, or ZIP/postal code and press Search (or Enter).</div>
+      </div>
+    </header>
+
+    <div class="controls" style="margin-top:10px">
+      <input id="q" type="text" placeholder="Search for a City..." aria-label="location input" />
+      <button id="search">Search</button>
+      <button id="use-geo" title="Use browser location">📍</button>
+    </div>
+
+    <div id="message" class="meta"></div>
+
+    <section id="output" aria-live="polite">
+      <!-- results rendered here -->
+    </section>
+
+    <div class="footer">Powered by WeatherAPI (your provided key)</div>
+  </main>
+
+  <script>
+    // --- CONFIG ---
+    // Using the API key and base provided by you. If you want to use a different key,
+    // replace apiKey with your own key.
+    const apiKey = 'd1977e22dc0448c8ad464840252711';
+    const baseUrl = 'https://api.weatherapi.com/v1/current.json'; // use https to avoid mixed-content issues
+
+    // --- DOM ---
+    const qInput = document.getElementById('q');
+    const searchBtn = document.getElementById('search');
+    const output = document.getElementById('output');
+    const msg = document.getElementById('message');
+    const geoBtn = document.getElementById('use-geo');
+
+    function showMessage(text){
+      msg.textContent = text;
+    }
+
+    function clearMessage(){ msg.textContent = '' }
+
+    function renderError(text){
+      output.innerHTML = `<div class="error">${text}</div>`;
+    }
+
+    function renderWeather(data){
+      // extract fields
+      const loc = data.location;
+      const cur = data.current;
+      const iconUrl = (cur.condition && cur.condition.icon) ? cur.condition.icon.replace('//','https://') : '';
+
+      output.innerHTML = `
+        <div class="result">
+          <div class="card">
+            <div class="condition">
+              <img src="${iconUrl}" alt="${escapeHtml(cur.condition.text || '')}" />
+              <div>
+                <h2 class="big-temp">${Math.round(cur.temp_c)}°C</h2>
+                <div class="small">${escapeHtml(cur.condition.text || '')}</div>
+                <div class="small">Feels like ${Math.round(cur.feelslike_c)}°C • Humidity ${cur.humidity}%</div>
+              </div>
+            </div>
+            <div style="margin-top:12px" class="details">
+              <div class="row"><strong>${escapeHtml(loc.name)}, ${escapeHtml(loc.region || loc.country)}</strong></div>
+              <div class="row small">Local time: ${escapeHtml(loc.localtime)}</div>
+              <div class="row" style="margin-top:8px">
+                <div class="chip">Wind ${cur.wind_kph} kph</div>
+                <div class="chip">Pressure ${cur.pressure_mb} mb</div>
+                <div class="chip">UV ${cur.uv}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="text-align:center">
+            <div style="font-size:14px;color:var(--muted);">Air quality (if available)</div>
+            ${renderAqi(cur.air_quality)}
+            <div style="margin-top:12px;font-size:13px;color:var(--muted)">Last updated: ${escapeHtml(cur.last_updated)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAqi(aqi){
+      if(!aqi) return `<div class="small">No air quality data.</div>`;
+      // WeatherAPI returns an object with components and indices, show notable ones
+      const possible = ['pm2_5','pm10','us-epa-index','gb-defra-index']
+      // build rows
+      let rows = `
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:center">
+          <div style="font-weight:700;font-size:20px">AQI</div>
+      `;
+      // display PM2.5 and PM10 if present
+      if(aqi['pm2_5'] !== undefined) rows += `<div class="small">PM2.5: ${Number(aqi['pm2_5']).toFixed(2)}</div>`;
+      if(aqi['pm10'] !== undefined) rows += `<div class="small">PM10: ${Number(aqi['pm10']).toFixed(2)}</div>`;
+      // EPA/Gb indices
+      if(aqi['us-epa-index'] !== undefined) rows += `<div class="small">US EPA index: ${aqi['us-epa-index']}</div>`;
+      if(aqi['gb-defra-index'] !== undefined) rows += `<div class="small">GB index: ${aqi['gb-defra-index']}</div>`;
+      rows += `</div>`;
+      return rows;
+    }
+
+    // utility to escape HTML to avoid injection from API
+    function escapeHtml(str){
+      return String(str)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+
+    async function fetchWeather(query){
+      if(!query) { renderError('Please enter a location.'); return }
+      clearMessage();
+      output.innerHTML = `<div class="card">Searching for <strong>${escapeHtml(query)}</strong>…</div>`;
+
+      const url = `${baseUrl}?key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(query)}&aqi=yes`;
+
+      try{
+        const resp = await fetch(url);
+        if(!resp.ok){
+          const text = await resp.text();
+          throw new Error('HTTP ' + resp.status + ' — ' + text);
+        }
+        const data = await resp.json();
+        if(data && data.error){
+          throw new Error(data.error.message || 'Unknown API error');
+        }
+        renderWeather(data);
+      }catch(err){
+        console.error(err);
+        renderError('Could not fetch weather: ' + escapeHtml(err.message));
+      }
+    }
+
+    // --- Events ---
+    searchBtn.addEventListener('click', ()=> fetchWeather(qInput.value.trim()));
+    qInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') fetchWeather(qInput.value.trim()) });
+
+    geoBtn.addEventListener('click', ()=>{
+      if(!navigator.geolocation){ showMessage('Geolocation not supported by your browser'); return }
+      showMessage('Locating…');
+      navigator.geolocation.getCurrentPosition(pos=>{
+        clearMessage();
+        const {latitude,longitude} = pos.coords;
+        fetchWeather(`${latitude},${longitude}`);
+      }, err=>{
+        clearMessage();
+        renderError('Geolocation error: ' + err.message);
+      }, {timeout:10000});
+    });
+
+    // Optionally, check if there's a q param in URL to prefill
+    (function initFromQuery(){
+      const params = new URLSearchParams(location.search);
+      const q = params.get('q');
+      if(q){ qInput.value = q; fetchWeather(q); }
+    })();
+
+  </script>
+</body>
+</html>
